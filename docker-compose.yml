@@ -1,0 +1,75 @@
+version: '2'
+
+services:
+  mailman-core:
+    image: maxking/mailman-core:0.4
+    container_name: mailman-core
+    hostname: mailman-core
+    depends_on:
+      - database
+      - smtp  # Aggiunto il servizio SMTP come dipendenza
+    volumes:
+      - mailman-core:/opt/mailman/
+    restart: always
+    environment:
+      - MTA=postfix
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@mailman-db/mailmandb
+      - DATABASE_TYPE=postgres
+      - DATABASE_CLASS=mailman.database.postgresql.PostgreSQLDatabase
+    networks:
+      - mailman
+
+  mailman-web:
+    image: maxking/mailman-web:0.4
+    container_name: mailman-web
+    hostname: mailman-web
+    depends_on:
+      - mailman-core
+      - database
+    volumes:
+      - mailman-web:/opt/mailman-web-data
+    restart: always
+    environment:
+      - SERVE_FROM_DOMAIN=postorius-test
+      - DATABASE_TYPE=postgres
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD}@mailman-db/mailmandb
+      - SECRET_KEY=ksjdbaksdba
+      - UWSGI_STATIC_MAP=/static=/opt/mailman-web-data/static
+    ports:
+      - "8000:8000"  # Mappa la porta 8000 del container a localhost:8000 sul tuo sistema host
+    networks:
+      - mailman
+
+  database:
+    image: postgres:latest
+    container_name: mailman-db
+    restart: always
+    environment:
+      - POSTGRES_DB=mailmandb
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-database:/var/lib/postgresql/data
+    networks:
+      - mailman
+
+  smtp:
+    image: bytemark/smtp:latest
+    container_name: smtp
+    hostname: mail.example.com
+    restart: always
+    ports:
+      - "25:25"  # Porta SMTP
+    environment:
+      - MAILMAN_CORE_URL=http://mailman-core:8000
+    networks:
+      - mailman
+
+networks:
+  mailman:
+    driver: bridge
+
+volumes:
+  mailman-core:
+  mailman-web:
+  postgres-database:
